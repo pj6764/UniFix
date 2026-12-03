@@ -105,16 +105,22 @@ By default, `DatabaseConnection.java` connects to `localhost:3306/unifix_db` usi
   java -Ddb.password=your_password -cp "lib/*;bin" Main
   ```
 
-### 3. Compile All Modules (Zero Warnings)
+### 3. Compile All Modules
 
-**Windows (PowerShell / CMD):**
+**Windows (PowerShell):**
 ```powershell
-javac -Xlint:all -cp "lib/*;src" -d bin src/Main.java src/config/*.java src/exceptions/*.java src/models/*.java src/dao/*.java src/ui/*.java src/web/*.java
+Get-ChildItem -Recurse -Filter *.java src | ForEach-Object { $_.FullName } | Set-Content sources.txt
+mkdir -Force bin
+javac -cp "lib/*" -d bin "@sources.txt"
+Remove-Item sources.txt
 ```
 
 **macOS / Linux:**
 ```bash
-javac -Xlint:all -cp "lib/*:src" -d bin src/Main.java src/config/*.java src/exceptions/*.java src/models/*.java src/dao/*.java src/ui/*.java src/web/*.java
+find src -name "*.java" > sources.txt
+mkdir -p bin
+javac -cp "lib/*" -d bin @sources.txt
+rm sources.txt
 ```
 
 ### 4. Run the Desktop App OR the Web Servlet Portal
@@ -137,9 +143,9 @@ java -cp "lib/*;bin" web.WebServerLauncher
 java -cp "lib/*:bin" web.WebServerLauncher
 ```
 Then open your browser to:
-`http://localhost:8080/unifix/login`
+`http://localhost:8080/login`
 
-*(You can also deploy the compiled classes alongside `web/WEB-INF/web.xml` to Apache Tomcat 10+.)*
+*(Test with `alice@college.edu` / `student123` or `admin@college.edu` / `admin123`. You can also deploy the compiled classes alongside `web/WEB-INF/web.xml` to Apache Tomcat 10+.)*
 
 ---
 

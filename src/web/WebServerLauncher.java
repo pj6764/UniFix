@@ -28,15 +28,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 
 /**
- * Lightweight embedded HTTP server launcher that hosts {@link LoginServlet}
+ * Lightweight standalone HTTP server launcher that hosts {@link LoginServlet}
  * and {@link IssueServlet} via JDK's built-in {@link HttpServer}.
- * Manages servlet lifecycle ({@code init()}, {@code service()}, {@code destroy()})
- * and {@code JSESSIONID} cookies for {@link HttpSession} state without requiring an external Tomcat container.
+ * Manages the full servlet lifecycle ({@code init()}, {@code service()}, {@code destroy()})
+ * and {@code JSESSIONID} cookies for {@link HttpSession} state without requiring
+ * an external Tomcat or Jetty installation.
  */
 public class WebServerLauncher {
 
     private static final int DEFAULT_PORT = 8080;
-    private static final String CONTEXT_PATH = "/unifix";
+    private static final String CONTEXT_PATH = "";
 
     private final HttpServer server;
     private final LoginServlet loginServlet;
@@ -44,10 +45,10 @@ public class WebServerLauncher {
     private final Map<String, Map<String, Object>> sessionStore = new ConcurrentHashMap<>();
 
     /**
-     * Constructs and initializes the embedded server and servlets on the given port.
+     * Constructs and initializes the embedded server and hosted servlets on the given port.
      *
-     * @param port TCP port to listen on (0 for ephemeral port)
-     * @throws IOException      if binding the socket fails
+     * @param port TCP port to listen on (0 for an ephemeral port)
+     * @throws IOException      if binding the server socket fails
      * @throws ServletException if servlet {@code init()} fails
      */
     public WebServerLauncher(int port) throws IOException, ServletException {
@@ -63,24 +64,32 @@ public class WebServerLauncher {
 
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
-            if ("/".equals(path) || CONTEXT_PATH.equals(path) || (CONTEXT_PATH + "/").equals(path)) {
-                exchange.getResponseHeaders().set("Location", CONTEXT_PATH + "/login");
-                exchange.sendResponseHeaders(302, -1);
-                exchange.close();
+            if ("/".equals(path) || "/unifix".equals(path) || "/unifix/".equals(path)) {
+                redirect(exchange, "/login");
                 return;
             }
-            exchange.sendResponseHeaders(404, -1);
+            if ("/unifix/login".equals(path)) {
+                redirect(exchange, "/login");
+                return;
+            }
+            if ("/unifix/issues".equals(path)) {
+                redirect(exchange, "/issues");
+                return;
+            }
+            byte[] msg = "404 Not Found".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(404, msg.length);
+            exchange.getResponseBody().write(msg);
             exchange.close();
         });
 
-        server.createContext(CONTEXT_PATH + "/login", exchange -> dispatchToServlet(exchange, loginServlet));
-        server.createContext(CONTEXT_PATH + "/issues", exchange -> dispatchToServlet(exchange, issueServlet));
+        server.createContext("/login", exchange -> dispatchToServlet(exchange, loginServlet));
+        server.createContext("/issues", exchange -> dispatchToServlet(exchange, issueServlet));
     }
 
     /**
-     * Launches the embedded UniFix Servlet container on port 8080.
+     * Launches the standalone UniFix Servlet container on port 8080 (or a custom port argument).
      *
-     * @param args optional port argument
+     * @param args optional TCP port number
      */
     public static void main(String[] args) {
         int port = DEFAULT_PORT;
@@ -98,7 +107,7 @@ public class WebServerLauncher {
             launcher.start();
             System.out.println("=====================================================");
             System.out.println(" UniFix Web Companion running at:");
-            System.out.println(" http://localhost:" + launcher.getPort() + CONTEXT_PATH + "/login");
+            System.out.println(" http://localhost:" + launcher.getPort() + "/login");
             System.out.println(" Press Ctrl+C to stop the server cleanly.");
             System.out.println("=====================================================");
         } catch (Exception e) {
@@ -107,7 +116,7 @@ public class WebServerLauncher {
     }
 
     /**
-     * Starts the HTTP listener.
+     * Starts the embedded HTTP listener.
      */
     public void start() {
         server.start();
@@ -132,6 +141,12 @@ public class WebServerLauncher {
         return server.getAddress().getPort();
     }
 
+    private static void redirect(HttpExchange exchange, String location) throws IOException {
+        exchange.getResponseHeaders().set("Location", location);
+        exchange.sendResponseHeaders(302, -1);
+        exchange.close();
+    }
+
     private void dispatchToServlet(HttpExchange exchange, HttpServlet servlet) throws IOException {
         try {
             Map<String, String> params = parseParameters(exchange);
@@ -145,7 +160,6 @@ public class WebServerLauncher {
 
             writeHttpExchangeResponse(exchange, responseBuffer);
         } catch (Exception e) {
-            e.printStackTrace();
             byte[] errBytes = ("500 Internal Server Error: " + e.getMessage()).getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(500, errBytes.length);
             exchange.getResponseBody().write(errBytes);
@@ -161,12 +175,11 @@ public class WebServerLauncher {
             exchange.getResponseHeaders().add("Set-Cookie", "JSESSIONID=" + buffer.newSessionId + "; Path=/; HttpOnly");
         }
         if (buffer.redirectLocation != null) {
-            exchange.getResponseHeaders().set("Location", buffer.redirectLocation);
-            exchange.sendResponseHeaders(302, -1);
-            exchange.close();
+            redirect(exchange, buffer.redirectLocation);
             return;
         }
 
+        buffer.printWriter.flush();
         byte[] body = buffer.bodyWriter.toString().getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(buffer.statusCode, body.length);
         exchange.getResponseBody().write(body);
@@ -262,14 +275,23 @@ public class WebServerLauncher {
                         return CONTEXT_PATH;
                     case "getParameter":
                         return params.get((String) args[0]);
+                    case "getParameterValues":
+                        String val = params.get((String) args[0]);
+                        return val != null ? new String[]{val} : null;
                     case "getParameterMap":
                         Map<String, String[]> map = new HashMap<>();
                         params.forEach((k, v) -> map.put(k, new String[]{v}));
                         return map;
                     case "getHeader":
                         return exchange.getRequestHeaders().getFirst((String) args[0]);
+                    case "getDateHeader":
+                        return -1L;
+                    case "getIntHeader":
+                        return -1;
                     case "getProtocol":
                         return exchange.getProtocol();
+                    case "getCharacterEncoding":
+                        return StandardCharsets.UTF_8.name();
                     case "getSession":
                         boolean create = args == null || args.length == 0 || Boolean.TRUE.equals(args[0]);
                         if (activeSessionId[0] != null && sessionStore.containsKey(activeSessionId[0])) {
@@ -298,6 +320,11 @@ public class WebServerLauncher {
                     case "setContentType":
                         buffer.contentType = (String) args[0];
                         return null;
+                    case "setCharacterEncoding":
+                        buffer.characterEncoding = (String) args[0];
+                        return null;
+                    case "getCharacterEncoding":
+                        return buffer.characterEncoding;
                     case "setStatus":
                         buffer.statusCode = (Integer) args[0];
                         return null;
@@ -368,6 +395,7 @@ public class WebServerLauncher {
     private static final class ResponseBuffer {
         int statusCode = 200;
         String contentType = "text/html; charset=UTF-8";
+        String characterEncoding = StandardCharsets.UTF_8.name();
         String redirectLocation;
         String newSessionId;
         final StringWriter bodyWriter = new StringWriter();
