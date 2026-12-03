@@ -35,6 +35,14 @@ public final class UIUtils {
     /**
      * Creates a fully styled JButton with guaranteed background and foreground rendering,
      * mouse hover effects, and hand cursor.
+     *
+     * @param text    button label
+     * @param bg      default background color
+     * @param fg      foreground text color
+     * @param hoverBg background color on mouse hover
+     * @param font    optional custom font (defaults to bold Segoe UI 13pt)
+     * @param size    optional preferred dimension
+     * @return styled {@link JButton}
      */
     public static JButton createStyledButton(String text, Color bg, Color fg, Color hoverBg, Font font, Dimension size) {
         JButton button = new JButton(text);
@@ -86,6 +94,10 @@ public final class UIUtils {
 
     /**
      * Primary action button with solid dark blue background and crisp white text.
+     *
+     * @param text button label
+     * @param size optional preferred dimension
+     * @return styled primary {@link JButton}
      */
     public static JButton createPrimaryButton(String text, Dimension size) {
         return createStyledButton(
@@ -100,6 +112,10 @@ public final class UIUtils {
 
     /**
      * Success action button with deep green background and crisp white text.
+     *
+     * @param text button label
+     * @param size optional preferred dimension
+     * @return styled success {@link JButton}
      */
     public static JButton createSuccessButton(String text, Dimension size) {
         return createStyledButton(
@@ -114,6 +130,10 @@ public final class UIUtils {
 
     /**
      * Danger / Logout action button with red background and crisp white text.
+     *
+     * @param text button label
+     * @param size optional preferred dimension
+     * @return styled danger {@link JButton}
      */
     public static JButton createDangerButton(String text, Dimension size) {
         return createStyledButton(
@@ -128,6 +148,10 @@ public final class UIUtils {
 
     /**
      * Secondary / Neutral action button with light grey background and dark charcoal text.
+     *
+     * @param text button label
+     * @param size optional preferred dimension
+     * @return styled secondary {@link JButton}
      */
     public static JButton createSecondaryButton(String text, Dimension size) {
         return createStyledButton(

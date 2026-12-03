@@ -10,6 +10,12 @@ import javax.swing.*;
  */
 public class Main {
 
+    /**
+     * Application entry point. Configures Look and Feel, checks database reachability,
+     * and opens {@link LoginFrame} on the Event Dispatch Thread.
+     *
+     * @param args command-line arguments (unused)
+     */
     public static void main(String[] args) {
         // Set native System Look and Feel for clean desktop UI
         try {

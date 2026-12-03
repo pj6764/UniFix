@@ -1,19 +1,18 @@
-MySQL Connector/J (JDBC Driver) Instructions
-==============================================
+UniFix External Libraries (`lib/`)
+===================================
 
-To compile and run UniFix, you need the MySQL Connector/J driver.
+Required JAR dependencies included in this directory:
+1. `mysql-connector-j-8.3.0.jar` - Official MySQL JDBC Type-4 Driver
+2. `jakarta.servlet-api-6.0.0.jar` - Jakarta Servlet 6.0 API for `src/web/`
 
-1. AUTOMATIC DOWNLOAD (PowerShell):
-   Run the following command in PowerShell:
-   powershell -ExecutionPolicy Bypass -File lib/download_driver.ps1
+If `mysql-connector-j-8.3.0.jar` is missing, download it via PowerShell:
+  powershell -ExecutionPolicy Bypass -File lib/download_driver.ps1
 
-2. MANUAL DOWNLOAD:
-   - Download mysql-connector-j-8.3.0.jar (or any 8.x/9.x version) from Maven Central:
-     https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.3.0/mysql-connector-j-8.3.0.jar
-     OR from official MySQL downloads:
-     https://dev.mysql.com/downloads/connector/j/
-   - Place the `.jar` file directly inside this `lib/` directory.
+Or download manually from Maven Central:
+- MySQL Connector/J:
+  https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.3.0/mysql-connector-j-8.3.0.jar
+- Jakarta Servlet API:
+  https://repo1.maven.org/maven2/jakarta/servlet/jakarta.servlet-api/6.0.0/jakarta.servlet-api-6.0.0.jar
 
-3. VERIFY:
-   Ensure `lib/mysql-connector-j-8.3.0.jar` is present before compiling with:
-   javac -cp "lib/*;src" -d bin src/Main.java src/config/*.java src/models/*.java src/dao/*.java src/ui/*.java
+Compile all modules (Swing Desktop + Web Servlets):
+  javac -cp "lib/*;src" -d bin src/Main.java src/config/*.java src/exceptions/*.java src/models/*.java src/dao/*.java src/ui/*.java src/web/*.java

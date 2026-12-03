@@ -1,12 +1,14 @@
 package dao;
 
 import config.DatabaseConnection;
+import exceptions.UniFixDatabaseException;
 import models.User;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 /**
  * Data Access Object for User entities.
@@ -17,18 +19,15 @@ public class UserDAO implements UserDAOInterface {
     /**
      * Authenticates a user given email and password.
      *
-     * @param email User email
+     * @param email    User email
      * @param password Plaintext password
-     * @return User object if credentials are valid, or null otherwise.
+     * @return User object if credentials are valid, or null otherwise
+     * @throws UniFixDatabaseException if a database connection or query error occurs
      */
     @Override
-    public User authenticate(String email, String password) {
+    public User authenticate(String email, String password) throws UniFixDatabaseException {
         String sql = "SELECT user_id, name, email, role FROM users WHERE email = ? AND password = ?";
-        Connection conn = DatabaseConnection.getConnection();
-        if (conn == null) {
-            System.err.println("[UserDAO ERROR] Unable to get database connection for authentication.");
-            return null;
-        }
+        Connection conn = DatabaseConnection.getConnectionOrThrow();
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, email.trim().toLowerCase());
@@ -45,7 +44,7 @@ public class UserDAO implements UserDAOInterface {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("[UserDAO ERROR] Authentication failed: " + e.getMessage());
+            throw new UniFixDatabaseException("Authentication query failed: " + e.getMessage(), e);
         }
         return null;
     }
@@ -54,15 +53,13 @@ public class UserDAO implements UserDAOInterface {
      * Checks if an email is already registered in the system.
      *
      * @param email Email to verify
-     * @return true if email exists, false otherwise.
+     * @return true if email exists, false otherwise
+     * @throws UniFixDatabaseException if a database error occurs
      */
     @Override
-    public boolean isEmailTaken(String email) {
+    public boolean isEmailTaken(String email) throws UniFixDatabaseException {
         String sql = "SELECT 1 FROM users WHERE email = ?";
-        Connection conn = DatabaseConnection.getConnection();
-        if (conn == null) {
-            return false;
-        }
+        Connection conn = DatabaseConnection.getConnectionOrThrow();
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, email.trim().toLowerCase());
@@ -70,28 +67,24 @@ public class UserDAO implements UserDAOInterface {
                 return rs.next();
             }
         } catch (SQLException e) {
-            System.err.println("[UserDAO ERROR] Failed to check email uniqueness: " + e.getMessage());
-            return false;
+            throw new UniFixDatabaseException("Failed to verify email uniqueness: " + e.getMessage(), e);
         }
     }
 
     /**
      * Registers a new user into the database.
      *
-     * @param user User model containing name, email, and role
+     * @param user          User model containing name, email, and role
      * @param plainPassword Password string
-     * @return true if successfully inserted, false otherwise.
+     * @return true if successfully inserted, false otherwise
+     * @throws UniFixDatabaseException if a database error occurs
      */
     @Override
-    public boolean registerUser(User user, String plainPassword) {
+    public boolean registerUser(User user, String plainPassword) throws UniFixDatabaseException {
         String sql = "INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)";
-        Connection conn = DatabaseConnection.getConnection();
-        if (conn == null) {
-            System.err.println("[UserDAO ERROR] Unable to get database connection for registration.");
-            return false;
-        }
+        Connection conn = DatabaseConnection.getConnectionOrThrow();
 
-        try (PreparedStatement stmt = conn.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             stmt.setString(1, user.getName().trim());
             stmt.setString(2, user.getEmail().trim().toLowerCase());
             stmt.setString(3, plainPassword);
@@ -107,7 +100,7 @@ public class UserDAO implements UserDAOInterface {
                 return true;
             }
         } catch (SQLException e) {
-            System.err.println("[UserDAO ERROR] User registration failed: " + e.getMessage());
+            throw new UniFixDatabaseException("User registration failed: " + e.getMessage(), e);
         }
         return false;
     }

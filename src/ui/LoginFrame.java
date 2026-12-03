@@ -1,6 +1,8 @@
 package ui;
 
 import dao.UserDAO;
+import dao.UserDAOInterface;
+import exceptions.UniFixDatabaseException;
 import models.User;
 
 import javax.swing.*;
@@ -15,7 +17,9 @@ import java.awt.event.ActionEvent;
  */
 public class LoginFrame extends JFrame {
 
-    private final UserDAO userDAO;
+    private static final long serialVersionUID = 1L;
+
+    private final transient UserDAOInterface userDAO;
 
     // Login tab components
     private JTextField loginEmailField;
@@ -28,6 +32,9 @@ public class LoginFrame extends JFrame {
     private JPasswordField regConfirmPasswordField;
     private JComboBox<String> regRoleComboBox;
 
+    /**
+     * Constructs and initializes the Login and Registration frame.
+     */
     public LoginFrame() {
         this.userDAO = new UserDAO();
         initComponents();
@@ -35,7 +42,7 @@ public class LoginFrame extends JFrame {
 
     private void initComponents() {
         setTitle("UniFix - Campus Issue Resolution System");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         setSize(480, 540);
         setLocationRelativeTo(null);
         setResizable(false);
@@ -226,18 +233,22 @@ public class LoginFrame extends JFrame {
             return;
         }
 
-        User user = userDAO.authenticate(email, password);
-        if (user != null) {
-            JOptionPane.showMessageDialog(this, "Welcome back, " + user.getName() + "!", "Login Successful", JOptionPane.INFORMATION_MESSAGE);
-            this.dispose();
+        try {
+            User user = userDAO.authenticate(email, password);
+            if (user != null) {
+                JOptionPane.showMessageDialog(this, "Welcome back, " + user.getName() + "!", "Login Successful", JOptionPane.INFORMATION_MESSAGE);
+                this.dispose();
 
-            if (user.isAdmin()) {
-                SwingUtilities.invokeLater(() -> new AdminDashboard(user).setVisible(true));
+                if (user.isAdmin()) {
+                    SwingUtilities.invokeLater(() -> new AdminDashboard(user).setVisible(true));
+                } else {
+                    SwingUtilities.invokeLater(() -> new StudentDashboard(user).setVisible(true));
+                }
             } else {
-                SwingUtilities.invokeLater(() -> new StudentDashboard(user).setVisible(true));
+                JOptionPane.showMessageDialog(this, "Invalid email or password. Please verify your credentials.", "Authentication Failed", JOptionPane.ERROR_MESSAGE);
             }
-        } else {
-            JOptionPane.showMessageDialog(this, "Invalid email or password. Please verify your credentials.", "Authentication Failed", JOptionPane.ERROR_MESSAGE);
+        } catch (UniFixDatabaseException ex) {
+            JOptionPane.showMessageDialog(this, "Database error during login:\n" + ex.getMessage(), "Database Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -268,23 +279,27 @@ public class LoginFrame extends JFrame {
             return;
         }
 
-        if (userDAO.isEmailTaken(email)) {
-            JOptionPane.showMessageDialog(this, "An account with this email already exists.", "Registration Failed", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
+        try {
+            if (userDAO.isEmailTaken(email)) {
+                JOptionPane.showMessageDialog(this, "An account with this email already exists.", "Registration Failed", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
 
-        User newUser = new User(name, email, role);
-        boolean success = userDAO.registerUser(newUser, password);
-        if (success) {
-            JOptionPane.showMessageDialog(this, "Registration successful! You may now sign in.", "Success", JOptionPane.INFORMATION_MESSAGE);
-            regNameField.setText("");
-            regEmailField.setText("");
-            regPasswordField.setText("");
-            regConfirmPasswordField.setText("");
-            loginEmailField.setText(email);
-            loginPasswordField.setText("");
-        } else {
-            JOptionPane.showMessageDialog(this, "Failed to create account. Please check database connectivity.", "Registration Error", JOptionPane.ERROR_MESSAGE);
+            User newUser = new User(name, email, role);
+            boolean success = userDAO.registerUser(newUser, password);
+            if (success) {
+                JOptionPane.showMessageDialog(this, "Registration successful! You may now sign in.", "Success", JOptionPane.INFORMATION_MESSAGE);
+                regNameField.setText("");
+                regEmailField.setText("");
+                regPasswordField.setText("");
+                regConfirmPasswordField.setText("");
+                loginEmailField.setText(email);
+                loginPasswordField.setText("");
+            } else {
+                JOptionPane.showMessageDialog(this, "Failed to create account. Please try again.", "Registration Error", JOptionPane.ERROR_MESSAGE);
+            }
+        } catch (UniFixDatabaseException ex) {
+            JOptionPane.showMessageDialog(this, "Database error during registration:\n" + ex.getMessage(), "Database Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 }

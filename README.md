@@ -1,32 +1,37 @@
 # UniFix - Campus Issue Resolution System
 
-UniFix is a desktop application built using Core Java (Swing) and MySQL. It provides university students with a shared platform to report campus infrastructure problems (such as Wi-Fi drops, hostel maintenance, mess hygiene, or water supply issues) and upvote existing ones. Campus administration gets a dashboard sorted by student upvotes, helping them prioritize urgent repairs based on real student demand rather than arbitrary scheduling.
+UniFix is a desktop and web-enabled Java application built using Core Java (Swing), Jakarta Servlets, and MySQL. It gives university students a shared platform to report campus facility issues (such as Wi-Fi outages, hostel repairs, mess hygiene, or water leaks) and upvote existing complaints. Administrators get a prioritized queue sorted by student upvotes, live summary metrics, and CSV reporting so resources go to the most urgent problems first.
 
 ---
 
 ## Tech Stack
 
 - **Language:** Java (JDK 17 or newer)
-- **GUI:** Java Swing (standard components with System Look-and-Feel)
-- **Database:** MySQL 8.0
-- **Connectivity:** JDBC (`mysql-connector-j-8.3.0.jar`)
-- **Architecture:** MVC / DAO pattern
+- **Desktop GUI:** Java Swing (System Look-and-Feel with custom high-contrast button styling)
+- **Web Module:** Jakarta Servlet 6.0 (`jakarta.servlet-api-6.0.0.jar`) hosted via an embedded `HttpServer` servlet bridge (`WebServerLauncher.java`) or standard `web.xml` deployment
+- **Database:** MySQL 8.0 with JDBC (`mysql-connector-j-8.3.0.jar`)
+- **Architecture:** MVC / DAO pattern with custom checked exceptions and interface contracts
 
 ---
 
 ## Key Features
 
-### Student Portal
-- **Browse Issues:** View all reported campus issues with category, location, status, and current upvote count.
-- **Upvote Issues:** Upvote unresolved complaints. Each student can only upvote a specific issue once.
-- **Report New Issues:** Submit a new ticket with title, category (`Hostel`, `Mess`, `IT`, `Sanitation`, `Infrastructure`), location, and description.
-- **View Full Details:** Double-click any row or click "View Details" to read the full description in a popup window.
+### Desktop Application (Java Swing)
+- **Student Portal (`StudentDashboard`):**
+  - Browse campus issues sorted by upvote count, with a **real-time search bar** to filter by title, location, category, or reporter as you type.
+  - Upvote unresolved complaints (one vote per student enforced via synchronized transactions and a database `UNIQUE` constraint).
+  - Submit new issue tickets through a validated modal dialog (`Hostel`, `Mess`, `IT`, `Sanitation`, `Infrastructure`).
+  - Double-click any row to inspect full details; background daemon auto-refresh syncs live counts every 20 seconds.
+- **Admin Portal (`AdminDashboard`):**
+  - **Live Summary Banner** displaying real-time counts for `Total Issues`, `Pending`, `In Progress`, `Resolved`, and `Top Category`.
+  - Filter issues dynamically by category, status, or instant keyword search.
+  - Transition issue statuses (`PENDING` -> `IN_PROGRESS` -> `RESOLVED`).
+  - **Export Report (CSV):** Export the currently filtered issue list to a timestamped `.csv` file using `JFileChooser` and `BufferedWriter`.
 
-### Admin Portal
-- **Urgency-Based Queue:** Issues are automatically sorted by total upvotes so high-priority complaints appear at the top.
-- **Filter Complaints:** Filter issues by category or current status (`PENDING`, `IN_PROGRESS`, `RESOLVED`).
-- **Update Status:** Change the progress status of any selected issue, which immediately updates the database.
-- **Inspect Details:** View full problem reports along with the reporting student's name and timestamp.
+### Web Companion Portal (Jakarta Servlets)
+- **Login & Session Management (`LoginServlet`):** Authenticates users against MySQL via `UserDAO`, creates and tracks `HttpSession` state, and handles `/login?action=logout` session invalidation.
+- **Issues Portal (`IssueServlet`):** Serves an HTML dashboard protected by session checks, renders live metrics, handles `GET` category/status filtering, and processes `POST` form submissions for reporting issues, upvoting, updating status (Admin), and deleting tickets (Admin).
+- **Servlet Lifecycle:** Explicitly implements and logs `init()`, `doGet()`, `doPost()`, and `destroy()`.
 
 ---
 
@@ -36,27 +41,39 @@ UniFix is a desktop application built using Core Java (Swing) and MySQL. It prov
 UniFix/
 ├── lib/
 │   ├── mysql-connector-j-8.3.0.jar   # MySQL JDBC driver
-│   ├── download_driver.ps1           # Optional PowerShell helper to fetch driver
-│   └── README.txt                    # Driver setup instructions
+│   ├── jakarta.servlet-api-6.0.0.jar # Jakarta Servlet 6.0 API
+│   ├── download_driver.ps1           # PowerShell helper to fetch JDBC driver
+│   └── README.txt                    # Library setup notes
 ├── sql/
-│   └── schema.sql                    # Database tables and sample seed data
+│   └── schema.sql                    # Database tables, foreign keys, and seed data
+├── web/
+│   └── WEB-INF/
+│       └── web.xml                   # Standard Jakarta EE deployment descriptor
 ├── src/
-│   ├── Main.java                     # Application entry point
+│   ├── Main.java                     # Swing desktop entry point
 │   ├── config/
-│   │   └── DatabaseConnection.java   # Reusable JDBC connection utility
+│   │   └── DatabaseConnection.java   # Singleton JDBC connection & lifecycle helpers
+│   ├── exceptions/
+│   │   ├── UniFixDatabaseException.java # Checked exception for SQL/connection errors
+│   │   └── DuplicateVoteException.java  # Checked exception for repeat vote attempts
 │   ├── models/
-│   │   ├── User.java                 # User entity (Student / Admin)
-│   │   └── Issue.java                # Issue ticket entity
+│   │   ├── BaseEntity.java           # Abstract base class (id, createdAt, getSummary())
+│   │   ├── User.java                 # User entity extending BaseEntity
+│   │   └── Issue.java                # Issue entity extending BaseEntity
 │   ├── dao/
 │   │   ├── UserDAOInterface.java     # User DAO contract interface
-│   │   ├── UserDAO.java              # User login and registration queries
+│   │   ├── UserDAO.java              # User authentication & registration queries
 │   │   ├── IssueDAOInterface.java    # Issue DAO contract interface
-│   │   └── IssueDAO.java             # CRUD operations & transactional upvoting
-│   └── ui/
-│       ├── UIUtils.java              # Helper for consistent, high-contrast button styling
-│       ├── LoginFrame.java           # Login and registration screen
-│       ├── StudentDashboard.java     # Student feed, upvoting, and report dialog
-│       └── AdminDashboard.java       # Admin prioritization and status updater
+│   │   └── IssueDAO.java             # Synchronized transactional CRUD & analytics
+│   ├── ui/
+│   │   ├── UIUtils.java              # High-contrast button factory using BasicButtonUI
+│   │   ├── LoginFrame.java           # Tabbed login & registration window
+│   │   ├── StudentDashboard.java     # Student feed, search, upvote, auto-refresh
+│   │   └── AdminDashboard.java       # Summary banner, CSV export, search, status updates
+│   └── web/
+│       ├── LoginServlet.java         # Web authentication & HttpSession servlet
+│       ├── IssueServlet.java         # Web issue feed & POST form handler servlet
+│       └── WebServerLauncher.java    # Embedded HttpServer servlet runner (port 8080)
 ├── .gitignore
 └── README.md
 ```
@@ -66,18 +83,15 @@ UniFix/
 ## How to Set Up and Run
 
 ### 1. Database Setup
-1. Make sure your local MySQL service is running on `localhost:3306`.
-2. Open PowerShell or Terminal and import the database schema:
+1. Make sure MySQL is running on `localhost:3306`.
+2. Import the schema and sample seed data:
    ```bash
    mysql -u root -p < sql/schema.sql
    ```
-   *(Alternatively, run the contents of `sql/schema.sql` inside MySQL Workbench).*
-3. This creates the `unifix_db` database and populates it with sample student accounts, an admin account, and three initial issues.
+   *(Or open `sql/schema.sql` in MySQL Workbench and execute it.)*
 
-### 2. Configure Database Credentials
-By default, `DatabaseConnection.java` connects to `localhost:3306/unifix_db` with user `root` and password `i@mpranav`.
-
-If your MySQL uses a different password, you can supply it at runtime without editing code:
+### 2. Configure Database Credentials (Optional)
+By default, `DatabaseConnection.java` connects to `localhost:3306/unifix_db` using user `root` and password `i@mpranav`. You can override credentials without editing source code:
 - **Windows PowerShell:**
   ```powershell
   $env:UNIFIX_DB_PASSWORD="your_password"
@@ -86,59 +100,67 @@ If your MySQL uses a different password, you can supply it at runtime without ed
   ```bash
   export UNIFIX_DB_PASSWORD="your_password"
   ```
-- **Or via JVM System Property:**
+- **JVM System Property:**
   ```bash
   java -Ddb.password=your_password -cp "lib/*;bin" Main
   ```
 
-### 3. Compile and Run
+### 3. Compile All Modules (Zero Warnings)
 
-**Windows (PowerShell / Command Prompt):**
+**Windows (PowerShell / CMD):**
 ```powershell
-# 1. Compile all Java sources into bin/
-javac -cp "lib/*;src" -d bin src/Main.java src/config/*.java src/models/*.java src/dao/*.java src/ui/*.java
-
-# 2. Run the application
-java -cp "lib/*;bin" Main
+javac -Xlint:all -cp "lib/*;src" -d bin src/Main.java src/config/*.java src/exceptions/*.java src/models/*.java src/dao/*.java src/ui/*.java src/web/*.java
 ```
 
 **macOS / Linux:**
 ```bash
-# 1. Compile all Java sources into bin/
-javac -cp "lib/*:src" -d bin src/Main.java src/config/*.java src/models/*.java src/dao/*.java src/ui/*.java
+javac -Xlint:all -cp "lib/*:src" -d bin src/Main.java src/config/*.java src/exceptions/*.java src/models/*.java src/dao/*.java src/ui/*.java src/web/*.java
+```
 
-# 2. Run the application
+### 4. Run the Desktop App OR the Web Servlet Portal
+
+**Option A — Launch the Java Swing Desktop App:**
+```powershell
+# Windows:
+java -cp "lib/*;bin" Main
+
+# macOS / Linux:
 java -cp "lib/*:bin" Main
 ```
+
+**Option B — Launch the Jakarta Servlet Web Companion:**
+```powershell
+# Windows:
+java -cp "lib/*;bin" web.WebServerLauncher
+
+# macOS / Linux:
+java -cp "lib/*:bin" web.WebServerLauncher
+```
+Then open your browser to:
+`http://localhost:8080/unifix/login`
+
+*(You can also deploy the compiled classes alongside `web/WEB-INF/web.xml` to Apache Tomcat 10+.)*
 
 ---
 
 ## Default Login Credentials
 
-| Role | Email | Password | Redirects To |
+| Role | Email | Password | Access |
 | :--- | :--- | :--- | :--- |
-| **Admin** | `admin@college.edu` | `admin123` | `AdminDashboard` |
-| **Student (Alice)** | `alice@college.edu` | `student123` | `StudentDashboard` |
-| **Student (Bob)** | `bob@college.edu` | `student123` | `StudentDashboard` |
-
-*You can also create a new student or admin account directly from the "Register" tab on the login screen.*
+| **Admin** | `admin@college.edu` | `admin123` | `AdminDashboard` / Admin Web Portal |
+| **Student (Alice)** | `alice@college.edu` | `student123` | `StudentDashboard` / Student Web Portal |
+| **Student (Bob)** | `bob@college.edu` | `student123` | `StudentDashboard` / Student Web Portal |
 
 ---
 
-## Course Evaluation Checklist (Marking Rubric Mapping)
+## Course Evaluation Checklist (Review 1 & Review 2 Rubric)
 
-This section maps our implementation to the evaluation criteria of the Java GUI course project rubric:
-
-| Syllabus Requirement | Where It Is Implemented | How & Why It Was Used |
+| Rubric Criterion | Where It Is Implemented | How It Works |
 | :--- | :--- | :--- |
-| **Inheritance** | `ui/LoginFrame.java`, `ui/StudentDashboard.java`, `ui/AdminDashboard.java` | Main windows extend `JFrame`; popups instantiate modal `JDialog` for reporting issues and viewing full descriptions. |
-| **Polymorphism** | `models/*.java`, `ui/StudentDashboard.java`, `dao/*.java` | Overriding `@Override toString()` in models, `isCellEditable()` in `DefaultTableModel`, `doInBackground()` in `SwingWorker`, and implementing interface methods in DAOs. |
-| **Interfaces** | `dao/UserDAOInterface.java`, `dao/IssueDAOInterface.java`, `ui/*.java` | DAO interfaces define the contract separately from database logic; standard Swing listeners (`ActionListener`, `MouseListener`) handle user interactions. |
-| **Exception Handling** | `config/DatabaseConnection.java`, `dao/*.java` | Try-with-resources blocks safely close `PreparedStatement` and `ResultSet` objects. `SQLException` and `ClassNotFoundException` are caught with meaningful console logs and `JOptionPane` popups for users. |
-| **Collections & Generics** | `dao/IssueDAO.java`, `ui/StudentDashboard.java` | Uses type-safe `List<Issue>` and `ArrayList<Issue>` to pass data between database queries and GUI tables; `JComboBox<String>` and `List<Object>` handle category/status filtering. |
-| **Multithreading (EDT & SwingWorker)** | `Main.java`, `ui/StudentDashboard.java`, `ui/AdminDashboard.java` | `SwingUtilities.invokeLater()` ensures GUI creation runs on the Swing Event Dispatch Thread; `SwingWorker<List<Issue>, Void>` loads issues in a background thread so the interface does not freeze during queries. |
-| **Thread Synchronization** | `config/DatabaseConnection.java` | `synchronized` methods on `getConnection()` and `closeConnection()` ensure safe access if multiple components request the database connection at once. |
-| **Encapsulated Models** | `models/User.java`, `models/Issue.java` | Models use private fields with standard getters, setters, and constructors to keep object state protected. |
-| **JDBC CRUD & PreparedStatements** | `dao/UserDAO.java`, `dao/IssueDAO.java` | Implements Create (`createIssue`, `registerUser`), Read (`getAllIssues`, `authenticate`), Update (`updateIssueStatus`, `upvoteIssue`), and Delete (`deleteIssue`). Every query uses `PreparedStatement` with `?` parameters to prevent SQL injection. |
-| **Transaction Management** | `dao/IssueDAO.java` (`upvoteIssue`) | Uses `connection.setAutoCommit(false)`, `commit()`, and `rollback()` inside a `try-catch` block so inserting into `issue_upvotes` and incrementing `issues.upvotes` succeed together or roll back cleanly on failure. |
-| **UI Design & Usability** | `ui/UIUtils.java` | A simple helper using `BasicButtonUI` that gives primary action buttons solid dark backgrounds with crisp white text, and secondary buttons light backgrounds with dark text, avoiding the classic Windows Look-and-Feel button contrast bug. |
+| **OOP (Inheritance, Polymorphism, Interfaces, Exceptions)** | `models/BaseEntity.java`, `models/User.java`, `models/Issue.java`, `exceptions/*.java`, `dao/*Interface.java` | `User` and `Issue` extend abstract `BaseEntity` and override `getSummary()` and `toString()`. DAOs implement formal interfaces and throw custom checked exceptions (`UniFixDatabaseException`, `DuplicateVoteException`). |
+| **Collections & Generics** | `dao/IssueDAO.java`, `ui/AdminDashboard.java`, `ui/StudentDashboard.java` | Uses `List<Issue>`, `ArrayList<Issue>`, `Map<String, Integer>` for status analytics, `List<Object>` for dynamic query binding, `JComboBox<String>`, and `SwingWorker<List<Issue>, Void>`. |
+| **Multithreading & Synchronization** | `Main.java`, `ui/*Dashboard.java`, `dao/IssueDAO.java`, `config/DatabaseConnection.java` | Launches UI on the EDT (`SwingUtilities.invokeLater()`), loads DB queries asynchronously via `SwingWorker`, syncs live counts with a daemon `ScheduledExecutorService`, and guards `upvoteIssue()` with `synchronized (VOTE_LOCK)`. |
+| **Database Operations & JDBC Lifecycle** | `config/DatabaseConnection.java`, `dao/IssueDAO.java`, `dao/UserDAO.java` | Connection validation (`isConnectionValid()`), automatic stale-connection recovery, resource cleanup helpers (`closeQuietly`), and analytical queries (`getIssueCountByStatus()`, `getTopCategory()`). |
+| **JDBC CRUD, PreparedStatements & Transactions** | `dao/IssueDAO.java`, `dao/UserDAO.java` | Full CRUD using parameterised `PreparedStatement` queries (`?`). `createIssue()` and `upvoteIssue()` use `setAutoCommit(false)`, `commit()`, and `rollback()` to keep vote counts atomic. |
+| **Servlet Implementation (Review 2)** | `web/LoginServlet.java`, `web/IssueServlet.java`, `web/WebServerLauncher.java`, `web/WEB-INF/web.xml` | Implements `HttpServlet` lifecycle (`init()`, `doGet()`, `doPost()`, `destroy()`), tracks authenticated sessions with `HttpSession`, and processes HTML forms reusing `UserDAO` and `IssueDAO`. |
+| **Innovation & Extra Effort** | `ui/AdminDashboard.java`, `ui/StudentDashboard.java`, `ui/UIUtils.java` | Adds CSV report export (`BufferedWriter` + `JFileChooser`), a live status summary banner, instant keyword search (`DocumentListener`), and OS-independent high-contrast buttons. |
